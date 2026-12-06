@@ -60,6 +60,11 @@ def _finish_one(bench, results: dict, provider_name: str, formats: tuple[str, ..
         path = bench.capture_baseline(results, provider_name)
         if path:
             print(f"  baseline captured -> {path}")
+        else:
+            # capture_baseline() refuses a run with no usable data. That is a failed run,
+            # not a captured baseline: say so and make the exit code non-zero.
+            n = results.get("summary", {}).get("n_files", 0)
+            regressions = [f"no baseline captured: the run produced no usable data (n_files={n})"]
     elif check:
         regressions = bench.compare(results, provider_name)
     bench.generate_report(results, provider_name, formats=formats, regressions=regressions)

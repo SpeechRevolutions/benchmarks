@@ -5,7 +5,7 @@ Speech-to-Text APIs. Every benchmark is generated from **public datasets** using
 **deterministic, seeded** scripts, and every benchmark produces **identical
 outputs regardless of provider**.
 
-This package is entirely self-contained under `(repo root)/`.
+This package is entirely self-contained in this repository.
 
 ---
 
@@ -90,8 +90,10 @@ python -m spacy download en_core_web_sm     # entity benchmark
 
 # 1. Build the frozen datasets from public sources (deterministic)
 python -m benchmarks.datasets.prepare_all
+#    (tens of GB in total; see "What a full run takes" below)
 #    or individually:
 #    python -m benchmarks.datasets.prepare_librispeech
+#    python -m benchmarks.datasets.prepare_librispeech --split test-clean   # smallest start: one 331 MB download
 #    python -m benchmarks.datasets.prepare_ami
 #    python -m benchmarks.datasets.prepare_earnings21
 #    python -m benchmarks.datasets.prepare_fleurs
@@ -119,6 +121,9 @@ python -m benchmarks.cli run all --capture-baseline
 # Smoke test: cap every subset at N files (applies to `run all` too;
 # multilingual takes N per language).
 BENCH_MAX_FILES=1 python -m benchmarks.cli run wer
+
+# Unit tests for the scoring code (offline, no API key needed)
+python -m pytest benchmarks/tests
 ```
 
 Every command above runs from the repository root -- the one containing this
@@ -157,9 +162,50 @@ including the reference provider, which does.
   order, chosen languages, and 300–800 ms pauses are all seeded.
 - A new developer recreates the whole suite with `prepare_all`.
 
-Benchmark sizes (see `config.SIZES`): WER 100 clean + 100 other + 100 Earnings21
-+ 100 SPGISpeech; multilingual 14 langs × 10; language switching 20 recordings ×
-4 levels.
+Benchmark sizes, as committed in `manifests/`: WER 100 LibriSpeech clean + 100
+LibriSpeech other + 44 Earnings21 (whole earnings calls, not clips) + 100
+SPGISpeech, 344 files in all; entities the same 44 Earnings21 calls; diarization
+20 AMI Mix-Headset + 16 AMI-SDM + 20 NotSoFar + 5 DiPCo; timestamps 20 AMI;
+multilingual 14 langs × 10; language switching 20 recordings × 4 levels.
+
+### What a full run takes
+
+A full run is large. The WER manifests are about 40 hours of audio (the 44
+Earnings21 calls are about 39 of them, and the entity benchmark reuses those
+files), diarization about 24 hours and timestamps about 10 hours. `prepare_all`
+downloads about 13 GB for DiPCo, about 10 GB for the Earnings21 repository,
+about 1.5 GB of AMI and 0.7 GB of LibriSpeech. SPGISpeech is gated: accept its
+licence on Hugging Face and set `HF_TOKEN`. Start with
+`prepare_librispeech --split test-clean` and `BENCH_MAX_FILES` to see a number
+before committing to the rest.
+
+### Which published tables this repository reproduces
+
+The figures on our site come from this harness, but not every table can be
+re-run from what is committed here today.
+
+Can be reproduced from this repository:
+
+- **Our own rows** of the English word error rate, diarization error rate (AMI,
+  NotSoFar, DiPCo), word timestamps and language-switching tables: the manifests,
+  the normalisation, the provider settings and the commands are all here. (The
+  entity and multilingual benchmarks run the same way; the site has no table
+  for them.) Our system keeps improving and its transcripts are
+  never cached, so a re-run reproduces the method and lands near the published
+  figure, not on the identical digit.
+- **Other providers' rows, for the models the committed adapters call** (the
+  Model column in the provider table above).
+
+Cannot be reproduced from this repository yet:
+
+- **Rows for newer provider models and modes named on the site** (for example
+  AssemblyAI STT-3.7, ElevenLabs Scribe v3, Gladia Solaria-3, Gladia Solaria-1
+  with code switching, Deepgram with `language=multi`). The adapter variants
+  used for those runs are not committed yet, and the CLI has no model flag.
+- **The VoxConverse diarization figures.** There is no manifest or prepare
+  script for VoxConverse here yet.
+- **The streaming tables** (latency, Japanese and Russian, short English
+  utterances). This harness measures batch transcription only.
 
 ---
 
@@ -256,7 +302,14 @@ A run that scores **zero files** is always a failure, never a pass -- the suite
 refuses to report "within tolerance" for a run that transcribed nothing. The same
 goes for a **partial** run: if any file failed (a provider's file-size limit, a
 dropped connection), the run is reported as a failure naming the first one,
-because its metrics describe a smaller set than the manifest.
+because its metrics describe a smaller set than the manifest. `--capture-baseline`
+follows the same rule: a run with nothing to capture exits non-zero.
+
+One case is **not** caught: audio that was never prepared. A manifest entry whose
+audio file is missing is skipped with an "Audio file not found" warning and is
+not counted as a failure, so a run over a partly prepared benchmark reports a
+figure for a smaller set than the site's. Prepare every dataset of a benchmark
+before comparing its overall figure with a published one.
 
 ## Adding a provider
 
